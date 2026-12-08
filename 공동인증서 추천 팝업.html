@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<!--
+  ============================================================================
+  공동인증서 추천 팝업 (세 번째 화면 진입 시 표시)
+  ----------------------------------------------------------------------------
+  · 단일 파일입니다. 외부 라이브러리·이미지 없이 바로 열립니다.
+  · 실제 적용 시: 아래 .overlay 블록(팝업) + <style> + <script>만 세 번째 화면에
+    붙이고, 화면이 뜨는 시점에 openPopup() 을 호출하면 됩니다.
+  · .screen 영역은 팝업이 어느 화면 위에 뜨는지 보여주는 데모용 목업입니다.
+  · 협력사 구분 라디오(name="partnerType")와 팝업 선택이 자동으로 동기화됩니다.
+  · 추천 인증서 데이터는 아래 DATA 객체에서 관리하세요.
+    (OID 는 지원 목록표 기준 예시값이며, 실제 매핑은 로그인 모듈 설정에 맞춰 주세요)
+        개인     : 금융결제원(개인)                  1.2.410.200005.1.1.1
+        사업자   : 한국정보인증(개인)                1.2.410.200004.5.2.1.2
+                   한국정보인증(법인)                1.2.410.200004.5.2.1.1
+        세금계산서: 한국정보인증(세금계산서 전용)     1.2.410.200004.5.2.1.6.257
+  ============================================================================
+-->
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>공동인증서 추천 팝업 — 협력사 시스템</title>
+<style>
+  :root{
+    --blue-900:#0b2a5b;
+    --blue-800:#123c7d;
+    --blue-700:#1a4fa3;
+    --blue-600:#215fbf;
+    --blue-500:#2f74d8;
+    --blue-050:#eef4fd;
+    --blue-025:#f6f9ff;
+    --ink:#1c2536;
+    --ink-2:#4a5568;
+    --ink-3:#79839a;
+    --line:#d9e0ea;
+    --line-2:#e7ecf3;
+    --bg:#e9edf4;
+    --white:#fff;
+    --green:#0f8a5f;
+    --amber:#b06a00;
+    --amber-bg:#fff7e8;
+    --amber-line:#f2d9a8;
+    --radius:14px;
+    --shadow-pop:0 30px 80px rgba(11,42,91,.28), 0 6px 20px rgba(11,42,91,.14);
+    --font:"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    font-family:var(--font);
+    font-size:14px;
+    line-height:1.55;
+    color:var(--ink);
+    background:
+      radial-gradient(1200px 500px at 50% -140px,#dfe7f3 0%,transparent 70%),
+      var(--bg);
+    -webkit-font-smoothing:antialiased;
+    letter-spacing:-.01em;
+  }
+
+  /* ───────────────── 화면 프레임 (데모용 뒷배경: 세 번째 화면) ───────────────── */
+  .stage{
+    min-height:100%;
+    padding:32px 20px 64px;
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+  }
+
+  .screen{
+    width:min(1060px,100%);
+    background:var(--white);
+    border:1px solid var(--line);
+    border-radius:12px;
+    box-shadow:0 10px 30px rgba(11,42,91,.08);
+    overflow:hidden;
+  }
+
+  .screen__bar{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    background:linear-gradient(180deg,#16305c,#122a52);
+    color:#fff;
+    padding:11px 16px;
+    font-weight:700;
+    font-size:14px;
+  }
+  .screen__bar .dot{width:7px;height:7px;border-radius:50%;background:#4ea1ff;box-shadow:0 0 0 3px rgba(78,161,255,.22);}
+  .screen__bar .spacer{flex:1;}
+  .screen__bar .winbtns{display:flex;gap:8px;opacity:.75;}
+  .screen__bar .winbtns i{display:block;width:12px;height:12px;border:1.5px solid #fff;border-radius:2px;}
+  .screen__bar .winbtns i.close{border:none;position:relative;}
+  .screen__bar .winbtns i.close::before,.screen__bar .winbtns i.close::after{
+    content:"";position:absolute;left:0;top:5px;width:12px;height:1.5px;background:#fff;transform:rotate(45deg);
+  }
+  .screen__bar .winbtns i.close::after{transform:rotate(-45deg);}
+
+  .screen__body{padding:26px 30px 30px;}
+
+  .sec{margin-bottom:20px;}
+  .sec__title{
+    display:flex;align-items:center;gap:7px;
+    font-weight:700;font-size:15px;color:var(--blue-800);
+    margin:0 0 8px;
+  }
+  .sec__title::before{
+    content:"";width:9px;height:9px;border-radius:50%;
+    border:2.5px solid var(--blue-600);background:#fff;
+  }
+
+  .terms{
+    border:1px solid var(--line);
+    border-radius:8px;
+    background:var(--blue-025);
+    height:84px;
+    overflow:hidden;
+    padding:10px 12px;
+    font-size:12.5px;
+    color:var(--ink-2);
+    line-height:1.6;
+    position:relative;
+  }
+  .terms::after{
+    content:"";position:absolute;inset:auto 0 0 0;height:34px;
+    background:linear-gradient(transparent,rgba(246,249,255,.98));
+  }
+
+  .agree-row{
+    display:flex;justify-content:flex-end;align-items:center;gap:6px;
+    font-size:13px;color:var(--ink-2);margin-top:6px;
+  }
+  .agree-row input{accent-color:var(--blue-600);width:15px;height:15px;}
+
+  .partner-table{border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+  .partner-table table{width:100%;border-collapse:collapse;font-size:13px;}
+  .partner-table th{
+    text-align:left;font-weight:700;color:var(--ink-2);
+    background:#f4f7fb;border-bottom:1px solid var(--line);
+    padding:10px 12px;width:110px;white-space:nowrap;
+  }
+  .partner-table td,
+  .partner-table th+td{border-bottom:1px solid var(--line-2);padding:10px 12px;}
+  .partner-table tr:last-child td{border-bottom:none;}
+
+  .radio{display:inline-flex;align-items:center;gap:6px;margin-right:26px;cursor:pointer;font-size:13px;}
+  .radio input{accent-color:var(--blue-600);width:15px;height:15px;cursor:pointer;}
+
+  .bizno{display:flex;align-items:center;gap:6px;}
+  .bizno input{
+    width:64px;padding:7px 8px;text-align:center;
+    border:1px solid #d7b26a;border-radius:6px;background:#fffdf6;
+    font:inherit;font-size:13px;letter-spacing:.04em;color:var(--ink);
+  }
+  .bizno input:focus{outline:2px solid rgba(33,95,191,.35);outline-offset:1px;border-color:var(--blue-500);}
+  .bizno .dash{color:var(--ink-3);}
+
+  .screen__hint{
+    margin-left:auto;font-size:11.5px;color:#b0430a;
+  }
+
+  .screen__actions{
+    display:flex;justify-content:center;gap:8px;margin-top:22px;
+  }
+  .btn{
+    font:inherit;font-weight:700;font-size:13.5px;
+    border-radius:7px;padding:10px 26px;cursor:pointer;
+    border:1px solid transparent;transition:.16s ease;
+    white-space:nowrap;
+  }
+  .btn--primary{background:var(--blue-700);color:#fff;box-shadow:0 2px 6px rgba(26,79,163,.28);}
+  .btn--primary:hover{background:var(--blue-600);}
+  .btn--ghost{background:#fff;color:var(--ink-2);border-color:#c6d0de;}
+  .btn--ghost:hover{background:#f5f8fc;color:var(--ink);}
+  .btn--sm{padding:6px 12px;font-size:12px;border-radius:6px;}
+
+  .topbar-note{
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+    margin-bottom:14px;font-size:12.5px;color:var(--ink-3);
+    flex-wrap:wrap;
+  }
+  .topbar-note b{color:var(--blue-800);}
+
+  /* ───────────────── 팝업 ───────────────── */
+  .overlay{
+    position:fixed;inset:0;z-index:70;
+    display:flex;align-items:center;justify-content:center;
+    padding:24px;
+    background:rgba(13,26,48,.52);
+    -webkit-backdrop-filter:blur(3px);
+    backdrop-filter:blur(3px);
+    opacity:0;visibility:hidden;
+    transition:opacity .22s ease,visibility .22s ease;
+  }
+  .overlay.is-open{opacity:1;visibility:visible;}
+
+  .pop{
+    width:min(600px,100%);
+    max-height:min(88vh,860px);
+    display:flex;flex-direction:column;
+    background:#fff;
+    border-radius:18px;
+    box-shadow:var(--shadow-pop);
+    overflow:hidden;
+    transform:translateY(14px) scale(.985);
+    opacity:0;
+    transition:transform .26s cubic-bezier(.2,.8,.25,1),opacity .2s ease;
+  }
+  .overlay.is-open .pop{transform:none;opacity:1;}
+
+  .pop__head{
+    position:relative;
+    padding:22px 24px 18px;
+    background:linear-gradient(145deg,#14417f 0%,#1d56a8 58%,#2668c4 100%);
+    color:#fff;
+    overflow:hidden;
+  }
+  .pop__head::after{
+    content:"";position:absolute;right:-40px;top:-70px;width:220px;height:220px;border-radius:50%;
+    background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.22),rgba(255,255,255,0) 68%);
+  }
+  .pop__icon{
+    width:40px;height:40px;border-radius:11px;
+    display:grid;place-items:center;
+    background:rgba(255,255,255,.16);
+    border:1px solid rgba(255,255,255,.3);
+    margin-bottom:12px;
+  }
+  .pop__icon svg{width:22px;height:22px;}
+  .pop__eyebrow{
+    font-size:11.5px;font-weight:700;letter-spacing:.08em;
+    color:#bcd6f8;text-transform:uppercase;margin:0 0 5px;
+  }
+  .pop__title{margin:0;font-size:19.5px;line-height:1.38;font-weight:800;letter-spacing:-.02em;}
+  .pop__sub{
+    margin:8px 0 0;font-size:13px;line-height:1.6;color:#d7e6fb;
+    position:relative;z-index:1;
+  }
+  .pop__close{
+    position:absolute;top:14px;right:14px;z-index:2;
+    width:32px;height:32px;border-radius:50%;
+    background:rgba(255,255,255,.12);
+    border:1px solid rgba(255,255,255,.22);
+    color:#fff;cursor:pointer;display:grid;place-items:center;
+    transition:.16s ease;
+  }
+  .pop__close:hover{background:rgba(255,255,255,.26);}
+  .pop__close svg{width:15px;height:15px;}
+
+  .pop__body{
+    padding:20px 24px 4px;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+  }
+
+  .lead{
+    font-size:12.5px;font-weight:700;color:var(--ink-2);
+    margin:0 0 9px;display:flex;align-items:center;gap:6px;
+  }
+  .lead .num{
+    display:inline-grid;place-items:center;
+    width:18px;height:18px;border-radius:6px;
+    background:var(--blue-050);color:var(--blue-700);
+    font-size:11px;font-weight:800;
+  }
+
+  .choices{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .choice{
+    position:relative;text-align:left;
+    font:inherit;cursor:pointer;
+    padding:14px 14px 13px;
+    border-radius:12px;
+    border:1.5px solid var(--line);
+    background:#fff;
+    transition:.16s ease;
+    display:flex;flex-direction:column;gap:2px;
+  }
+  .choice:hover{border-color:#b9cbe4;background:#fbfdff;}
+  .choice[aria-pressed="true"]{
+    border-color:var(--blue-600);
+    background:linear-gradient(180deg,#f4f9ff,#eef5ff);
+    box-shadow:0 0 0 3px rgba(33,95,191,.1);
+  }
+  .choice__who{
+    display:flex;align-items:center;gap:7px;
+    font-weight:800;font-size:14px;color:var(--ink);
+  }
+  .choice__who svg{width:17px;height:17px;color:var(--ink-3);flex:0 0 auto;}
+  .choice[aria-pressed="true"] .choice__who{color:var(--blue-800);}
+  .choice[aria-pressed="true"] .choice__who svg{color:var(--blue-600);}
+  .choice__what{font-size:12px;color:var(--ink-2);line-height:1.55;}
+  .choice__what b{
+    color:var(--blue-700);font-weight:700;
+    background:linear-gradient(transparent 62%,#d9e8ff 62%);
+  }
+  .choice__pick{
+    position:absolute;top:11px;right:11px;
+    font-size:10px;font-weight:800;letter-spacing:.02em;
+    color:#fff;background:var(--blue-600);
+    padding:2px 7px;border-radius:20px;
+    opacity:0;transform:scale(.9);transition:.16s ease;
+  }
+  .choice[aria-pressed="true"] .choice__pick{opacity:1;transform:none;}
+
+  .recs{margin-top:18px;}
+  .recs__head{
+    display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+    margin-bottom:9px;
+  }
+  .recs__head h3{
+    margin:0;font-size:13px;font-weight:800;color:var(--ink);
+  }
+  .recs__head h3 em{font-style:normal;color:var(--blue-700);}
+  .recs__head span{font-size:11.5px;color:var(--ink-3);}
+
+  .rec-list{
+    border:1px solid var(--line);
+    border-radius:12px;
+    background:var(--blue-025);
+    padding:6px;
+    display:flex;flex-direction:column;gap:6px;
+  }
+
+  .rec{
+    display:flex;align-items:flex-start;gap:11px;
+    padding:12px 12px 12px 11px;
+    background:#fff;
+    border:1px solid var(--line-2);
+    border-radius:9px;
+  }
+  .rec__check{
+    flex:0 0 auto;width:20px;height:20px;border-radius:50%;
+    background:var(--green);
+    display:grid;place-items:center;margin-top:1px;
+  }
+  .rec__check svg{width:12px;height:12px;color:#fff;}
+  .rec__main{min-width:0;}
+  .rec__name{
+    font-weight:800;font-size:13.5px;color:var(--ink);
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;line-height:1.45;
+  }
+  .rec__desc{font-size:12px;color:var(--ink-2);margin-top:2px;line-height:1.55;}
+  .tag{
+    font-size:10.5px;font-weight:800;letter-spacing:.02em;
+    padding:2px 7px;border-radius:5px;
+    background:#eaf1fb;color:var(--blue-700);
+    white-space:nowrap;
+  }
+  .tag--bank{background:#e9f6ef;color:#0d7a54;}
+  .tag--tax{background:#fdf0e6;color:#a35a12;}
+
+  .notice{
+    margin-top:14px;
+    display:flex;gap:9px;
+    padding:11px 13px;
+    border-radius:10px;
+    background:var(--amber-bg);
+    border:1px solid var(--amber-line);
+    font-size:12px;color:#7d4d05;line-height:1.6;
+  }
+  .notice svg{width:15px;height:15px;flex:0 0 auto;margin-top:2px;color:var(--amber);}
+
+  .steps{
+    margin:14px 0 0;padding:0;list-style:none;
+    display:flex;flex-direction:column;gap:7px;
+  }
+  .steps li{
+    display:flex;gap:9px;font-size:12px;color:var(--ink-2);line-height:1.55;
+  }
+  .steps li b{color:var(--ink);}
+  .steps .step-no{
+    flex:0 0 auto;width:17px;height:17px;border-radius:50%;
+    background:#eef2f8;color:var(--ink-2);
+    font-size:10.5px;font-weight:800;
+    display:grid;place-items:center;margin-top:1px;
+  }
+
+  .pop__foot{
+    margin-top:18px;
+    padding:14px 24px 16px;
+    border-top:1px solid var(--line);
+    background:#fbfcfe;
+    display:flex;align-items:center;gap:12px;
+    flex-wrap:wrap;
+  }
+  .mute{
+    display:flex;align-items:center;gap:7px;
+    font-size:12px;color:var(--ink-2);cursor:pointer;
+    user-select:none;
+  }
+  .mute input{accent-color:var(--blue-600);width:14px;height:14px;cursor:pointer;}
+  .pop__foot .spacer{flex:1;}
+  .pop__foot .btn{padding:9px 20px;}
+
+  @media (max-width:640px){
+    .stage{padding:16px 10px 40px;}
+    .screen__body{padding:18px 16px 22px;}
+    .choices{grid-template-columns:1fr;}
+    .pop__head{padding:18px 16px 16px;}
+    .pop__body{padding:16px 16px 0;}
+    .pop__foot{padding:12px 16px 14px;}
+    .pop__title{font-size:17px;}
+    .screen__hint{display:none;}
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="screen" id="thirdScreen">
+    <div class="screen__bar">
+      <span class="dot"></span>
+      약관 조회 및 동의 팝업
+      <span class="spacer"></span>
+      <span class="winbtns"><i></i><i class="close"></i></span>
+    </div>
+
+    <div class="screen__body">
+      <div class="topbar-note">
+        <div><b>세 번째 화면</b> · 약관 동의 단계에서 인증서 안내 팝업이 함께 표시됩니다.</div>
+        <button class="btn btn--ghost btn--sm" type="button" onclick="openPopup({manual:true})">인증서 안내 다시 보기</button>
+      </div>
+
+      <div class="sec">
+        <h2 class="sec__title">시스템이용약관</h2>
+        <div class="terms">
+          제1조(목적) 이 약관은 한국엔협통합증서사무소(이하 "회사"라 한다)가 운영하는 "해안파트너스 시스템"(이하 "해안파트너스"라 한다) 이용에 따른 회사와 이용자의 권리, 의무, 책임 및 기타 사항을 규정함을 목적으로 합니다.<br />
+          제2조(정의) ① "해안파트너스"란 "회사"와 이용자 간 물품 거래 및 정보교환을 위해 컴퓨터 및 정보통신설비를 이용하여 구축한 전자시스템을 말합니다. ② "협력사"는 시스템에 로그인하여 본 약관에 따라 서비스에 상거래 또는 문서교환 및 정보교류를 하는 회사를 말합니다.
+        </div>
+        <div class="agree-row"><input type="checkbox" checked id="agree1" /><label for="agree1">동의합니다</label></div>
+      </div>
+
+      <div class="sec">
+        <h2 class="sec__title">개인정보처리방침</h2>
+        <div class="terms">
+          한국엔협통합증서사무소(이하 "회사"라 한다)는 부정경쟁방지 및 영업비밀보호에 관한 법률, 개인정보보호법, 정보통신망 이용촉진 및 정보보호 등에 관한 법률 등 관련 법령의 영업비밀 보호 및 개인정보 보호 규정을 준수하며, 이용자의 개인정보를 소중히 다루고 있습니다.<br />
+          회사의 개인정보 처리방침은 아래와 같은 내용을 담고 있습니다. 협력사 정보 및 개인정보의 수집 항목, 수집 및 이용 목적, 보유 및 이용 기간을 안내합니다.
+        </div>
+        <div class="agree-row"><input type="checkbox" checked id="agree2" /><label for="agree2">동의합니다</label></div>
+      </div>
+
+      <div class="sec">
+        <h2 class="sec__title">협력사 확인</h2>
+        <div class="partner-table">
+          <table>
+            <tr>
+              <th>협력사 구분</th>
+              <td>
+                <label class="radio"><input type="radio" name="partnerType" value="business" checked />사업자(법인 또는 개인)</label>
+                <label class="radio"><input type="radio" name="partnerType" value="person" />개인</label>
+              </td>
+            </tr>
+            <tr>
+              <th>사업자번호</th>
+              <td>
+                <div class="bizno">
+                  <input maxlength="3" value="123" oninput="digitOnly(this)" />
+                  <span class="dash">-</span>
+                  <input maxlength="2" value="45" oninput="digitOnly(this)" />
+                  <span class="dash">-</span>
+                  <input maxlength="5" value="67890" oninput="digitOnly(this)" />
+                  <span class="screen__hint">*사업자번호를 입력 후 동의 버튼을 클릭하세요</span>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </div>
+      </div>
+
+      <div class="screen__actions">
+        <button class="btn btn--primary" type="button" onclick="openPopup({manual:true})">동의</button>
+        <button class="btn btn--ghost" type="button">취소</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────── 인증서 추천 팝업 ───────────────── -->
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="popTitle" aria-describedby="popSub" onclick="if(event.target===this){}">
+  <div class="pop">
+    <div class="pop__head">
+      <button class="pop__close" type="button" onclick="closePopup()" aria-label="닫기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="pop__icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l7.2 3v5.4c0 4.3-2.9 7.6-7.2 9.1-4.3-1.5-7.2-4.8-7.2-9.1V6L12 3z"/>
+          <path d="M8.6 11.7l2.4 2.4 4.4-4.6"/>
+        </svg>
+      </div>
+      <p class="pop__eyebrow">공동인증서 안내</p>
+      <h2 class="pop__title" id="popTitle">협력사 구분별로 공동인증서가<br />다릅니다</h2>
+      <p class="pop__sub" id="popSub">개인으로 등록된 협력사와 사업자로 등록된 협력사는 인증서 종류가 다릅니다. 아래 추천 인증서로 로그인해 주세요.</p>
+    </div>
+
+    <div class="pop__body">
+      <p class="lead"><span class="num">1</span>협력사 구분 확인</p>
+
+      <div class="choices">
+        <button class="choice" type="button" data-key="person" aria-pressed="false" onclick="selectType('person')">
+          <span class="choice__pick">현재 선택</span>
+          <span class="choice__who">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.6-3.6 3.8-5.6 7.5-5.6s6.9 2 7.5 5.6"/></svg>
+            개인 (프리랜서)
+          </span>
+          <span class="choice__what">추천 · <b>은행 개인 공동인증서</b></span>
+        </button>
+
+        <button class="choice" type="button" data-key="business" aria-pressed="false" onclick="selectType('business')">
+          <span class="choice__pick">현재 선택</span>
+          <span class="choice__who">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 20h17"/><path d="M5.5 20V8.5l6.5-4 6.5 4V20"/><path d="M10 20v-4.6h4V20"/></svg>
+            사업자 (개인 / 법인)
+          </span>
+          <span class="choice__what">추천 · <b>범용 개인/법인 · 전자세금계산서 전용</b></span>
+        </button>
+      </div>
+
+      <div class="recs">
+        <div class="recs__head">
+          <h3>추천 공동인증서 · <em id="recTarget">사업자(개인·법인)</em></h3>
+          <span id="recCount">2종</span>
+        </div>
+        <div class="rec-list" id="recList" aria-live="polite"></div>
+      </div>
+
+      <div class="notice">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v.01M12 11.5v4.5"/></svg>
+        <div>인증서 종류가 협력사 구분과 맞지 않으면 로그인 화면의 인증서 목록에 표시되지 않거나, 인증서 선택 후에도 로그인이 되지 않습니다.</div>
+      </div>
+
+      <ul class="steps">
+        <li><span class="step-no">1</span><span>협력사 구분이 <b>개인</b>이면 <b>은행 개인 공동인증서</b>, <b>사업자</b>면 <b>범용 개인/법인 공동인증서</b> 또는 <b>전자세금계산서 전용 개인/법인 공동인증서</b>를 준비해 주세요.</span></li>
+        <li><span class="step-no">2</span><span>인증서가 없거나 만료되었다면 이용 중인 <b>은행(인터넷뱅킹)</b> 또는 <b>인증기관</b>에서 발급·재발급 후 진행해 주세요.</span></li>
+        <li><span class="step-no">3</span><span>로그인 화면에서 <b>인증서 종류 선택</b> 시 위 인증서를 선택하면 정상적으로 로그인됩니다.</span></li>
+      </ul>
+    </div>
+
+    <div class="pop__foot">
+      <label class="mute"><input type="checkbox" id="muteCheck" />다음부터 이 안내를 표시하지 않습니다</label>
+      <span class="spacer"></span>
+      <button class="btn btn--ghost" type="button" onclick="closePopup()">닫기</button>
+      <button class="btn btn--primary" type="button" onclick="closePopup()">확인</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* ── 추천 인증서 데이터 ───────────────────────────────────────────
+     ※ 로그인 모듈의 지원 OID 목록(지원 목록표)과 매핑해 사용하세요.
+       예) 은행 개인 = 금융결제원 개인, 범용 = 한국정보인증 개인/법인,
+           전자세금계산서 전용 = 한국정보인증 세금계산서 전용
+  ─────────────────────────────────────────────────────────────── */
+  const DATA = {
+    person: {
+      label: '개인(프리랜서)',
+      items: [
+        {
+          name: '은행 개인 공동인증서',
+          desc: '은행 인터넷뱅킹에서 발급받은 개인 명의 공동인증서',
+          tag: '은행 발급',
+          tagClass: 'tag--bank'
+        }
+      ]
+    },
+    business: {
+      label: '사업자(개인·법인)',
+      items: [
+        {
+          name: '범용 개인/법인 공동인증서',
+          desc: '사업자(개인·법인) 명의로 발급된 범용 공동인증서',
+          tag: '범용',
+          tagClass: ''
+        },
+        {
+          name: '전자세금계산서 전용 개인/법인 공동인증서',
+          desc: '전자세금계산서 발급용으로 발급된 사업자 명의 공동인증서',
+          tag: '세금계산서 전용',
+          tagClass: 'tag--tax'
+        }
+      ]
+    }
+  };
+
+  const overlay   = document.getElementById('overlay');
+  const recList   = document.getElementById('recList');
+  const recTarget = document.getElementById('recTarget');
+  const recCount  = document.getElementById('recCount');
+  const muteCheck = document.getElementById('muteCheck');
+  let current = 'business';
+  let lastFocus = null;
+
+  const checkIcon = '<span class="rec__check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>';
+
+  function esc(s){
+    return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  }
+
+  function render(){
+    const set = DATA[current];
+
+    document.querySelectorAll('.choice').forEach(el => {
+      el.setAttribute('aria-pressed', String(el.dataset.key === current));
+    });
+
+    recTarget.textContent = set.label;
+    recCount.textContent = set.items.length + '종';
+
+    recList.innerHTML = set.items.map(it => `
+      <div class="rec">
+        ${checkIcon}
+        <div class="rec__main">
+          <div class="rec__name">${esc(it.name)}
+            <span class="tag ${it.tagClass}">${esc(it.tag)}</span>
+          </div>
+          <div class="rec__desc">${esc(it.desc)}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function selectType(key){
+    if(!DATA[key]) return;
+    current = key;
+    render();
+    // 세 번째 화면의 협력사 구분 라디오와 동기화
+    const radio = document.querySelector(`input[name="partnerType"][value="${key}"]`);
+    if(radio) radio.checked = true;
+  }
+
+  function openPopup(opts){
+    opts = opts || {};
+    const radio = document.querySelector('input[name="partnerType"]:checked');
+    current = radio ? radio.value : 'business';
+    render();
+
+    lastFocus = document.activeElement;
+    overlay.classList.add('is-open');
+    document.body.style.overflow = 'hidden';
+    if (opts.manual) muteCheck.checked = false;
+
+    // 첫 포커스를 팝업 안으로
+    setTimeout(() => {
+      const first = overlay.querySelector('.pop__close');
+      if(first) first.focus({preventScroll:true});
+    }, 120);
+  }
+
+  function closePopup(){
+    if(muteCheck.checked){ try{ localStorage.setItem('certGuideHidden','1'); }catch(e){} }
+    overlay.classList.remove('is-open');
+    document.body.style.overflow = '';
+    if(lastFocus && lastFocus.focus) lastFocus.focus({preventScroll:true});
+  }
+
+  function digitOnly(input){
+    input.value = input.value.replace(/[^0-9]/g,'');
+  }
+
+  // 세 번째 화면의 라디오를 바꾸면 팝업 내용도 따라 변경
+  document.querySelectorAll('input[name="partnerType"]').forEach(r => {
+    r.addEventListener('change', () => { current = r.value; render(); });
+  });
+
+  // Esc 로 닫기
+  document.addEventListener('keydown', e => {
+    if(e.key === 'Escape' && overlay.classList.contains('is-open')) closePopup();
+  });
+
+  // "세 번째 화면이 뜨면" 팝업 표시 (데모: 0.7초 후)
+  render();
+  let hidden = false;
+  try{ hidden = localStorage.getItem('certGuideHidden') === '1'; }catch(e){}
+  if(!hidden) setTimeout(openPopup, 700);
+</script>
+</body>
+</html>
